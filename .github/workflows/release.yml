@@ -1,0 +1,177 @@
+# Builds Homebrew bottles for a release and attaches them to the GitHub
+# release. See bottling.md for the full release procedure.
+name: Release
+
+on:
+  push:
+    tags:
+      # release tags are version numbers with an optional v prefix, e.g. 2.0.1 or v2.0.1
+      - 'v?[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build bottles for (e.g. 2.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write # create the GitHub release and upload bottle assets
+
+env:
+  CARGO_TERM_COLOR: always
+  # raw tag (may have a v prefix); normalized to VERSION by the first step of each job
+  RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  bottle:
+    name: Build bottle (${{ matrix.bottle_tag }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macos-14 is Apple Silicon on macOS 14 Sonoma -> arm64_sonoma
+          # (a Sonoma bottle is also used on Sequoia/Tahoe)
+          - os: macos-14
+            bottle_tag: arm64_sonoma
+          # macos-15-intel is x86_64 on macOS 15 Sequoia -> sequoia
+          - os: macos-15-intel
+            bottle_tag: sequoia
+          - os: ubuntu-24.04
+            bottle_tag: x86_64_linux
+    steps:
+      - name: Set version
+        run: echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --release
+      - name: Create bottle
+        run: |
+          set -euo pipefail
+          bottle="jobrog--${VERSION}.${{ matrix.bottle_tag }}.bottle.tar.gz"
+          mkdir -p "bottle/jobrog/${VERSION}/bin" "bottle/jobrog/${VERSION}/.brew"
+          install -m 755 target/release/job "bottle/jobrog/${VERSION}/bin/job"
+          # Homebrew expects the formula definition inside the bottle
+          cat > "bottle/jobrog/${VERSION}/.brew/jobrog.rb" <<FORMULA
+          class Jobrog < Formula
+            desc "Command line job clock"
+            homepage "https://github.com/dfhoughton/jobrog"
+            url "https://github.com/dfhoughton/jobrog/archive/refs/tags/${VERSION}.tar.gz"
+            license "GPL-2.0-only"
+
+            def install
+              system "cargo", "install", *std_cargo_args
+            end
+          end
+          FORMULA
+          tar --no-xattrs -czf "$bottle" -C bottle jobrog
+          sha256sum "$bottle" | tee "${bottle}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bottle-${{ matrix.bottle_tag }}
+          path: |
+            jobrog--*.bottle.tar.gz
+            jobrog--*.bottle.tar.gz.sha256
+
+  release:
+    name: Create GitHub release with bottles
+    needs: bottle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set version
+        run: echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          path: bottles
+          pattern: bottle-*
+          merge-multiple: true
+      - name: Write bottle DSL snippet for the tap formula
+        run: |
+          {
+            echo "Bottle block for dfhoughton/homebrew-tap Formula/jobrog.rb (release ${VERSION}):"
+            echo '```ruby'
+            echo '  bottle do'
+            echo "    root_url \"https://github.com/dfhoughton/jobrog/releases/download/${VERSION}/\""
+            for f in bottles/*.bottle.tar.gz; do
+              sum=$(sha256sum "$f" | cut -d' ' -f1)
+              btag=$(basename "$f" | sed -E "s/^jobrog--${VERSION}\.(.+)\.bottle\.tar\.gz$/\1/")
+              echo "    sha256 cellar: :any_skip_relocation, ${btag}: \"${sum}\""
+            done
+            echo '  end'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Create release and upload bottles
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.VERSION }}
+          name: jobrog ${{ env.VERSION }}
+          files: bottles/*.bottle.tar.gz
+          body: |
+            Prebuilt Homebrew bottles for `brew install dfhoughton/tap/jobrog`.
+
+  # Updates Formula/jobrog.rb in dfhoughton/homebrew-tap with the new source
+  # URL/sha256 and the bottle block, so brew installs the fresh bottles.
+  # Requires the HOMEBREW_TAP_TOKEN secret (a PAT with contents:write on the
+  # tap repo); without it this job is skipped and the tap is updated by hand.
+  update-tap:
+    name: Update homebrew-tap formula
+    needs: release
+    if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set version
+        run: echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          repository: dfhoughton/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - uses: actions/download-artifact@v4
+        with:
+          path: bottles
+          pattern: bottle-*
+          merge-multiple: true
+      - name: Update formula
+        env:
+          TAP_FORMULA: tap/Formula/jobrog.rb
+        run: |
+          set -euo pipefail
+          curl -sL "https://github.com/dfhoughton/jobrog/archive/refs/tags/${VERSION}.tar.gz" -o /tmp/jobrog-src.tar.gz
+          export SRC_SHA=$(sha256sum /tmp/jobrog-src.tar.gz | cut -d' ' -f1)
+          ruby <<'RUBY'
+            formula = ENV.fetch("TAP_FORMULA")
+            version = ENV.fetch("VERSION")
+            src_url = "https://github.com/dfhoughton/jobrog/archive/refs/tags/#{version}.tar.gz"
+            root_url = "https://github.com/dfhoughton/jobrog/releases/download/#{version}/"
+            src_sha = ENV.fetch("SRC_SHA")
+
+            content = File.read(formula)
+            content = content.sub(/^(\s*)url ".*"$/) { "#{$1}url \"#{src_url}\"" }
+            # the source sha256 is the first sha256 line (it precedes the bottle block)
+            content = content.sub(/^(\s*)sha256 ".*"$/) { "#{$1}sha256 \"#{src_sha}\"" }
+
+            lines = Dir.glob("bottles/*.bottle.tar.gz").sort.map do |f|
+              sum = `sha256sum #{f}`.split.first
+              tag = File.basename(f).sub("jobrog--#{version}.", "").sub(".bottle.tar.gz", "")
+              "    sha256 cellar: :any_skip_relocation, #{tag}: \"#{sum}\""
+            end
+            bottle_block = "  bottle do\n    root_url \"#{root_url}\"\n#{lines.join("\n")}\n  end\n"
+            if content.sub!(/^  bottle do\n.*?^  end\n/m, bottle_block).nil?
+              # no bottle block yet: insert one before the final end
+              content = content.sub(/^end\n?\z/m, "#{bottle_block}end\n")
+            end
+            File.write(formula, content)
+            puts "updated #{formula} for #{version}"
+          RUBY
+      - name: Commit and push formula update
+        run: |
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/jobrog.rb
+          git commit -m "jobrog ${VERSION}" || echo "formula already up to date"
+          git push

@@ -1,5 +1,10 @@
 # Change Log
 
+## 2.0.1 *2026-12-13*
+* no user-facing changes; this release exists to ship the new automated Homebrew bottling pipeline
+* added a `Release` GitHub Actions workflow (`.github/workflows/release.yml`) that, on a version tag push, builds Homebrew bottles for macOS (arm64 and x86_64) and Linux (x86_64), attaches them to the GitHub release, and updates the formula in the `dfhoughton/homebrew-tap` tap automatically (via the `HOMEBREW_TAP_TOKEN` secret)
+* rewrote `bottling.md` to document the new release procedure (the old Bintray-based process is obsolete)
+
 ## 2.0.0 *2026-11-21*
 * moved to Rust edition 2021; minimum supported Rust version is now 1.85 (`rust-version` in `Cargo.toml`)
 * replaced clap 2 with clap 4 (derive API); the command-line interface is unchanged, including aliases and help text
