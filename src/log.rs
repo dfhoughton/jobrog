@@ -254,7 +254,7 @@ impl LogController {
         None
     }
     // just returns iterator from a given offset forward -- needed for validation
-    pub fn items_before(&mut self, offset: usize) -> ItemsBefore {
+    pub fn items_before(&mut self, offset: usize) -> ItemsBefore<'_> {
         ItemsBefore::new(offset, self)
     }
     // get the first index-item pair at
@@ -296,10 +296,10 @@ impl LogController {
         }
         ptr
     }
-    pub fn events_from_the_end(&mut self) -> EventsBefore {
+    pub fn events_from_the_end(&mut self) -> EventsBefore<'_> {
         EventsBefore::new(self.larry.len(), self)
     }
-    pub fn notes_from_the_end(&mut self) -> NotesBefore {
+    pub fn notes_from_the_end(&mut self) -> NotesBefore<'_> {
         NotesBefore::new(self.larry.len(), self)
     }
     pub fn events_from_the_beginning(self) -> EventsAfter {
@@ -427,7 +427,7 @@ impl LogController {
             writeln!(log, "# {}/{}/{}", now.year(), now.month(), now.day())
                 .expect("could not append date comment to log");
         }
-        writeln!(log, "{}", &item.to_line()).expect(error_message);
+        writeln!(log, "{}", item.to_line()).expect(error_message);
         (item, self.larry.len())
     }
     // iterator over all items, first to last
@@ -442,7 +442,7 @@ pub struct ItemsBefore<'a> {
 }
 
 impl ItemsBefore<'_> {
-    fn new(offset: usize, reader: &mut LogController) -> ItemsBefore {
+    fn new(offset: usize, reader: &mut LogController) -> ItemsBefore<'_> {
         ItemsBefore {
             offset: if offset == 0 { None } else { Some(offset) },
             larry: &mut reader.larry,
@@ -500,7 +500,7 @@ pub struct NotesBefore<'a> {
 }
 
 impl NotesBefore<'_> {
-    fn new(offset: usize, reader: &mut LogController) -> NotesBefore {
+    fn new(offset: usize, reader: &mut LogController) -> NotesBefore<'_> {
         NotesBefore {
             item_iterator: ItemsBefore::new(offset, reader),
         }
@@ -511,13 +511,9 @@ impl Iterator for NotesBefore<'_> {
     type Item = Note;
     fn next(&mut self) -> Option<Note> {
         loop {
-            let item = self.item_iterator.next();
-            if let Some(item) = item {
-                if let Item::Note(n, _) = item {
-                    return Some(n);
-                }
-            } else {
-                return None;
+            let item = self.item_iterator.next()?;
+            if let Item::Note(n, _) = item {
+                return Some(n);
             }
         }
     }
@@ -539,13 +535,9 @@ impl Iterator for NotesAfter {
     type Item = Note;
     fn next(&mut self) -> Option<Note> {
         loop {
-            let item = self.item_iterator.next();
-            if let Some(item) = item {
-                if let Item::Note(n, _) = item {
-                    return Some(n);
-                }
-            } else {
-                return None;
+            let item = self.item_iterator.next()?;
+            if let Item::Note(n, _) = item {
+                return Some(n);
             }
         }
     }
@@ -557,7 +549,7 @@ pub struct EventsBefore<'a> {
 }
 
 impl EventsBefore<'_> {
-    fn new(offset: usize, reader: &mut LogController) -> EventsBefore {
+    fn new(offset: usize, reader: &mut LogController) -> EventsBefore<'_> {
         // the last event may be underway at the offset, so find out when it ends
         let items_after = ItemsAfter::new(offset, &reader.path);
         let timed_item = items_after
@@ -608,18 +600,15 @@ impl EventsAfter {
     fn get_end_time(&mut self) -> Option<NaiveDateTime> {
         self.next_item = None;
         loop {
-            if let Some(i) = self.item_iterator.next() {
-                match i {
-                    Item::Event(e, _) => {
-                        let time = e.start;
-                        self.next_item = Some(e);
-                        return Some(time);
-                    }
-                    Item::Done(d, _) => return Some(d.0),
-                    _ => (),
+            let i = self.item_iterator.next()?;
+            match i {
+                Item::Event(e, _) => {
+                    let time = e.start;
+                    self.next_item = Some(e);
+                    return Some(time);
                 }
-            } else {
-                return None;
+                Item::Done(d, _) => return Some(d.0),
+                _ => (),
             }
         }
     }
@@ -632,12 +621,9 @@ impl Iterator for EventsAfter {
             return Some(event.clone().bounded_time(self.get_end_time()));
         }
         loop {
-            if let Some(i) = self.item_iterator.next() {
-                if let Item::Event(e, _) = i {
-                    return Some(e.bounded_time(self.get_end_time()));
-                }
-            } else {
-                return None;
+            let i = self.item_iterator.next()?;
+            if let Item::Event(e, _) = i {
+                return Some(e.bounded_time(self.get_end_time()));
             }
         }
     }
@@ -1366,7 +1352,7 @@ mod tests {
                 .into_iter()
                 .map(|n| (indices.remove(0), n))
                 .collect::<Vec<_>>();
-            need.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+            need.sort_unstable_by_key(|(a, _)| *a);
             need
         };
         for offset in 0..length {

@@ -691,11 +691,7 @@ pub fn run(directory: Option<&str>, args: &Args) {
             vec![String::from("truncation"), format!("{}", conf.truncation)],
             vec![
                 String::from("max-width"),
-                if conf.max_width.is_some() {
-                    format!("{}", conf.max_width.unwrap())
-                } else {
-                    String::from("")
-                },
+                conf.max_width.map_or_else(String::new, |w| w.to_string()),
             ],
             vec![
                 String::from("length-pay-period"),
@@ -703,15 +699,11 @@ pub fn run(directory: Option<&str>, args: &Args) {
             ],
             vec![
                 String::from("start-pay-period"),
-                format!(
-                    "{}",
-                    if conf.start_pay_period.is_some() {
-                        let spp = conf.start_pay_period.unwrap();
-                        format!("{} {} {}", spp.year(), spp.month(), spp.day())
-                    } else {
-                        String::from("")
-                    }
-                ),
+                if let Some(spp) = conf.start_pay_period {
+                    format!("{} {} {}", spp.year(), spp.month(), spp.day())
+                } else {
+                    String::new()
+                },
             ],
             vec![
                 String::from("sunday-begins-week"),
@@ -719,7 +711,7 @@ pub fn run(directory: Option<&str>, args: &Args) {
             ],
             vec![
                 String::from("clock"),
-                format!("{}", if conf.h12 { "12" } else { "24" }),
+                (if conf.h12 { "12" } else { "24" }).to_string(),
             ],
             vec![String::from("workdays"), conf.serialize_workdays()],
             vec![

@@ -1,9 +1,8 @@
 [package]
 name = "jobrog"
-version = "2.0.2"
+version = "2.0.3"
 authors = ["dfhoughton <dfhoughton@gmail.com>"]
 description = "command line job clock"
-homepage = "https://github.com/dfhoughton/jobrog"
 repository = "https://github.com/dfhoughton/jobrog"
 readme = "README.md"
 keywords = ["work", "log", "time", "notes"]

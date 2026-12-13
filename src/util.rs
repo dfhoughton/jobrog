@@ -541,10 +541,9 @@ pub fn parse_style_spec(s: &str) -> Option<Vec<StyleSpec>> {
         } else if token == "bg" || token == "background" {
             let color = parse_color(tokens.next()?)?;
             specs.push(StyleSpec::Background(color));
-        } else if let Some(color) = parse_color(token) {
-            specs.push(StyleSpec::Foreground(color));
         } else {
-            return None;
+            let color = parse_color(token)?;
+            specs.push(StyleSpec::Foreground(color));
         }
     }
     Some(specs)

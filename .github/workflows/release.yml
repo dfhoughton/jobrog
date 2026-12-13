@@ -46,7 +46,7 @@ jobs:
     steps:
       - name: Set version
         run: echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # the actual git ref (the tag, e.g. v2.0.2), not the stripped version
           ref: ${{ env.RAW_TAG }}
@@ -77,7 +77,7 @@ jobs:
           FORMULA
           tar --no-xattrs -czf "$bottle" -C bottle jobrog
           sha256sum "$bottle" | tee "${bottle}.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bottle-${{ matrix.bottle_tag }}
           path: |
@@ -91,7 +91,7 @@ jobs:
     steps:
       - name: Set version
         run: echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: bottles
           pattern: bottle-*
@@ -136,13 +136,13 @@ jobs:
       - name: Set version
         if: env.HAS_TAP_TOKEN == 'true'
         run: echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_TAP_TOKEN == 'true'
         with:
           repository: dfhoughton/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: tap
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: env.HAS_TAP_TOKEN == 'true'
         with:
           path: bottles
