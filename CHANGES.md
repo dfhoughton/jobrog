@@ -1,8 +1,9 @@
 # Change Log
 
 ## 2.0.2 *2026-12-13*
-* no user-facing changes; re-release of 2.0.1 whose tag predated a workflow fix
+* no user-facing changes; re-release of 2.0.1 whose tag predated release-workflow fixes
 * fixed the `update-tap` job in the release workflow: the `secrets` context is not allowed in `if` conditions, so the presence of `HOMEBREW_TAP_TOKEN` is now evaluated in a job-level env var and tested per step
+* fixed the bottle jobs to check out the tag ref (e.g. `v2.0.2`) rather than the stripped version, and to build the arm64 bottle on `macos-15` with `MACOSX_DEPLOYMENT_TARGET=14.0` since the `macos-14` runner image has been retired
 
 ## 2.0.1 *2026-12-13*
 * no user-facing changes; this release exists to ship the new automated Homebrew bottling pipeline

@@ -30,24 +30,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macos-14 is Apple Silicon on macOS 14 Sonoma -> arm64_sonoma
-          # (a Sonoma bottle is also used on Sequoia/Tahoe)
-          - os: macos-14
+          # Apple Silicon. Built on macos-15 but with a Sonoma deployment
+          # target -> arm64_sonoma bottle, which Homebrew also uses on
+          # Sequoia and Tahoe. (The macos-14 runner image has been retired.)
+          - os: macos-15
             bottle_tag: arm64_sonoma
-          # macos-15-intel is x86_64 on macOS 15 Sequoia -> sequoia
+            macos_deployment_target: "14.0"
+          # x86_64 on macOS 15 Sequoia -> sequoia
           - os: macos-15-intel
             bottle_tag: sequoia
+            macos_deployment_target: "15.0"
           - os: ubuntu-24.04
             bottle_tag: x86_64_linux
+            macos_deployment_target: ""
     steps:
       - name: Set version
         run: echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.VERSION }}
+          # the actual git ref (the tag, e.g. v2.0.2), not the stripped version
+          ref: ${{ env.RAW_TAG }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build release binary
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macos_deployment_target }}
         run: cargo build --release
       - name: Create bottle
         run: |
