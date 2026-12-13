@@ -1,5 +1,9 @@
 # Change Log
 
+## 2.0.2 *2026-12-13*
+* no user-facing changes; re-release of 2.0.1 whose tag predated a workflow fix
+* fixed the `update-tap` job in the release workflow: the `secrets` context is not allowed in `if` conditions, so the presence of `HOMEBREW_TAP_TOKEN` is now evaluated in a job-level env var and tested per step
+
 ## 2.0.1 *2026-12-13*
 * no user-facing changes; this release exists to ship the new automated Homebrew bottling pipeline
 * added a `Release` GitHub Actions workflow (`.github/workflows/release.yml`) that, on a version tag push, builds Homebrew bottles for macOS (arm64 and x86_64) and Linux (x86_64), attaches them to the GitHub release, and updates the formula in the `dfhoughton/homebrew-tap` tap automatically (via the `HOMEBREW_TAP_TOKEN` secret)

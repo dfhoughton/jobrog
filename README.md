@@ -111,7 +111,7 @@ The typical things one does with job log are
 Here is the complete list (`job help`):
 
 ```
-job 2.0.1
+job 2.0.2
 command line job clock
 
 Usage: job [OPTIONS] [COMMAND]

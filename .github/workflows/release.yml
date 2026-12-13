@@ -120,22 +120,29 @@ jobs:
   update-tap:
     name: Update homebrew-tap formula
     needs: release
-    if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
     runs-on: ubuntu-latest
+    env:
+      # the secrets context is not allowed in `if`, so evaluate it here and
+      # test this env var in each step's `if` instead
+      HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
     steps:
       - name: Set version
+        if: env.HAS_TAP_TOKEN == 'true'
         run: echo "VERSION=${RAW_TAG#v}" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+        if: env.HAS_TAP_TOKEN == 'true'
         with:
           repository: dfhoughton/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: tap
       - uses: actions/download-artifact@v4
+        if: env.HAS_TAP_TOKEN == 'true'
         with:
           path: bottles
           pattern: bottle-*
           merge-multiple: true
       - name: Update formula
+        if: env.HAS_TAP_TOKEN == 'true'
         env:
           TAP_FORMULA: tap/Formula/jobrog.rb
         run: |
@@ -168,6 +175,7 @@ jobs:
             puts "updated #{formula} for #{version}"
           RUBY
       - name: Commit and push formula update
+        if: env.HAS_TAP_TOKEN == 'true'
         run: |
           cd tap
           git config user.name "github-actions[bot]"
